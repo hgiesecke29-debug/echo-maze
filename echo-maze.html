@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Echo Maze</title>
+  <style>
+    body {
+      background: #111;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      font-family: sans-serif;
+    }
+    canvas {
+      border: 2px solid #444;
+      border-radius: 12px;
+      background: black;
+      box-shadow: 0 0 15px rgba(0,0,0,0.8);
+    }
+    button {
+      margin-top: 10px;
+      padding: 8px 16px;
+      border: none;
+      border-radius: 12px;
+      background: #2563eb;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:hover {
+      filter: brightness(1.1);
+    }
+  </style>
+</head>
+<body>
+  <h1>Echo Maze</h1>
+  <canvas id="game" width="480" height="480"></canvas>
+  <button id="start">Start / Restart</button>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const WIDTH = 480;
+    const HEIGHT = 480;
+    const TILE = 24;
+    const COLS = Math.floor(WIDTH / TILE);
+    const ROWS = Math.floor(HEIGHT / TILE);
+
+    let running = false;
+    let win = false;
+    let gameOver = false;
+    let maze = [];
+    let player = { x: 1, y: 1 };
+    let goal = { x: COLS - 2, y: ROWS - 2 };
+    let ping = 0;
+    const keys = {};
+
+    document.addEventListener("keydown", (e) => {
+      keys[e.key] = true;
+      if (e.key === " ") emitPing();
+    });
+    document.addEventListener("keyup", (e) => {
+      keys[e.key] = false;
+    });
+
+    function generateMaze() {
+      let grid = Array.from({ length: ROWS }, () =>
+        Array.from({ length: COLS }, () => 1)
+      );
+
+      function carve(x, y) {
+        const dirs = [
+          [0, -2],
+          [0, 2],
+          [-2, 0],
+          [2, 0],
+        ].sort(() => Math.random() - 0.5);
+        grid[y][x] = 0;
+        for (const [dx, dy] of dirs) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (
+            ny > 0 && ny < ROWS - 1 &&
+            nx > 0 && nx < COLS - 1 &&
+            grid[ny][nx] === 1
+          ) {
+            grid[y + dy / 2][x + dx / 2] = 0;
+            carve(nx, ny);
+          }
+        }
+      }
+
+      carve(1, 1);
+      grid[1][1] = 0;
+      grid[ROWS - 2][COLS - 2] = 0;
+      return grid;
+    }
+
+    function startGame() {
+      maze = generateMaze();
+      player = { x: 1, y: 1 };
+      goal = { x: COLS - 2, y: ROWS - 2 };
+      running = true;
+      win = false;
+      gameOver = false;
+      ping = 0;
+    }
+
+    function emitPing() {
+      ping = 30; // frames
+    }
+
+    function update() {
+      if (!running) return;
+
+      let { x, y } = player;
+      if (keys["ArrowUp"] || keys["w"]) y--;
+      if (keys["ArrowDown"] || keys["s"]) y++;
+      if (keys["ArrowLeft"] || keys["a"]) x--;
+      if (keys["ArrowRight"] || keys["d"]) x++;
+
+      if (maze[y] && maze[y][x] === 0) {
+        player = { x, y };
+        if (x === goal.x && y === goal.y) {
+          win = true;
+          running = false;
+        }
+      }
+
+      if (ping > 0) ping--;
+    }
+
+    function draw() {
+      ctx.fillStyle = "black";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          let visible = false;
+          if (ping > 0) {
+            const dx = c - player.x;
+            const dy = r - player.y;
+            if (dx * dx + dy * dy < 100) visible = true;
+          }
+          if (c === player.x && r === player.y) visible = true;
+
+          if (visible) {
+            if (maze[r][c] === 1) {
+              ctx.fillStyle = "#444";
+              ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+            }
+          }
+        }
+      }
+
+      // goal
+      if (ping > 0 || (player.x === goal.x && player.y === goal.y)) {
+        ctx.fillStyle = "lime";
+        ctx.fillRect(goal.x * TILE, goal.y * TILE, TILE, TILE);
+      }
+
+      // player
+      ctx.fillStyle = "cyan";
+      ctx.fillRect(player.x * TILE, player.y * TILE, TILE, TILE);
+
+      if (!running) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.fillStyle = "white";
+        ctx.font = "20px sans-serif";
+        ctx.textAlign = "center";
+        if (win) {
+          ctx.fillText("You Escaped!", WIDTH / 2, HEIGHT / 2);
+        } else if (gameOver) {
+          ctx.fillText("Game Over", WIDTH / 2, HEIGHT / 2);
+        } else {
+          ctx.fillText("Echo Maze", WIDTH / 2, HEIGHT / 2 - 20);
+          ctx.font = "14px sans-serif";
+          ctx.fillText("Press Start to Begin", WIDTH / 2, HEIGHT / 2 + 10);
+          ctx.fillText("Arrow Keys or WASD to Move, Space to Ping", WIDTH / 2, HEIGHT / 2 + 40);
+        }
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+
+    document.getElementById("start").addEventListener("click", startGame);
+
+    // Start initial game
+    startGame();
+  </script>
+</body>
+</html>
